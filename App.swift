@@ -5,7 +5,6 @@ import AVFoundation
 @main
 struct SoonStoreApp: App {
     init() {
-        // تفعيل الصوت حتى لو كان الهاتف في الوضع الصامت
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
     }
@@ -13,7 +12,7 @@ struct SoonStoreApp: App {
     var body: some Scene {
         WindowGroup {
             MainTabView()
-                .preferredColorScheme(.dark) // الوضع الداكن فقط دائماً
+                .preferredColorScheme(.dark)
                 .environment(\.layoutDirection, .rightToLeft)
         }
     }
@@ -114,13 +113,35 @@ class StoreViewModel: ObservableObject {
     }
 }
 
-// MARK: - مشغل الفيديو التلقائي بالصوت والتكرار (video.mp4)
+// MARK: - مشغل فيديو نظيف بدون أزرار تحكم (Clean Player)
+struct CleanVideoPlayerView: UIViewRepresentable {
+    let player: AVPlayer
+    
+    func makeUIView(context: Context) -> PlayerContainerUIView {
+        let view = PlayerContainerUIView()
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = .resizeAspectFill
+        return view
+    }
+    
+    func updateUIView(_ uiView: PlayerContainerUIView, context: Context) {
+        uiView.playerLayer.player = player
+    }
+    
+    class PlayerContainerUIView: UIView {
+        override static var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+}
+
+// MARK: - قسم الفيديو مع زر كتم الصوت فقط
 struct LocalVideoBoxView: View {
     @State private var player: AVPlayer? = nil
     @State private var hasVideo = false
+    @State private var isMuted = false
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Image(systemName: "play.rectangle.fill")
                     .foregroundStyle(.blue)
@@ -128,7 +149,7 @@ struct LocalVideoBoxView: View {
                     .font(.subheadline.bold())
                 Spacer()
                 if hasVideo {
-                    Text("تشغيل تلقائي")
+                    Text("عرض مباشر")
                         .font(.caption2)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -139,18 +160,33 @@ struct LocalVideoBoxView: View {
             }
             
             if hasVideo, let player = player {
-                VideoPlayer(player: player)
+                // الفيديو مقفل بالكامل بدون أزرار تحكم ولا يمكن إيقافه
+                CleanVideoPlayerView(player: player)
                     .frame(height: 195)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(
                         RoundedRectangle(cornerRadius: 14)
                             .stroke(Color.white.opacity(0.12), lineWidth: 1)
                     )
-                    .onAppear {
-                        player.isMuted = false
-                        player.volume = 1.0
-                        player.play()
+                    .allowsHitTesting(false) // يمنع لمس الفيديو أو التفاعل معه نهائياً
+                
+                // زر اختصار للتحكم بالصوت فقط
+                Button {
+                    isMuted.toggle()
+                    player.isMuted = isMuted
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        Text(isMuted ? "الصوت متوقف — اضغط هنا لتشغيل الصوت" : "إذا حاب توقف الصوت اضغط هنا")
                     }
+                    .font(.caption.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background(isMuted ? Color.red.opacity(0.18) : Color.blue.opacity(0.18))
+                    .foregroundStyle(isMuted ? .red : .blue)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
             } else {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14)
@@ -180,10 +216,9 @@ struct LocalVideoBoxView: View {
             if player == nil {
                 if let videoURL = Bundle.main.url(forResource: "video", withExtension: "mp4") {
                     let avPlayer = AVPlayer(url: videoURL)
-                    avPlayer.isMuted = false
+                    avPlayer.isMuted = isMuted
                     avPlayer.volume = 1.0
                     
-                    // إعادة تشغيل الفيديو تلقائياً عند انتهائه (Loop)
                     NotificationCenter.default.addObserver(
                         forName: .AVPlayerItemDidPlayToEndTime,
                         object: avPlayer.currentItem,
@@ -197,6 +232,8 @@ struct LocalVideoBoxView: View {
                     self.hasVideo = true
                     avPlayer.play()
                 }
+            } else {
+                player?.play()
             }
         }
     }
@@ -343,7 +380,6 @@ struct AppsCatalogView: View {
     var body: some View {
         NavigationStack {
             List {
-                // قسم البداية: الحقوق + مربع الفيديو التلقائي + شريط الأقسام
                 Section {
                     VStack(spacing: 14) {
                         HeaderCreditsCard()
@@ -377,9 +413,7 @@ struct AppsCatalogView: View {
                     .listRowSeparator(.hidden)
                 }
                 
-                // قسم قائمة التطبيقات مع ملاحظة العدد الحقيقي للسورسات
                 Section {
-                    // بطاقة ملاحظة عدد التطبيقات الفعلي في السورسات
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "info.circle.fill")
                             .foregroundStyle(.orange)
