@@ -1,0 +1,65 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Project & Build Unsigned IPA
+        run: |
+          mkdir -p Sources
+          mv App.swift Sources/
+          
+          cat << 'EOF' > project.yml
+          name: SoonStore
+          options:
+            bundleIdPrefix: com.soonstore
+          targets:
+            SoonStore:
+              type: application
+              platform: iOS
+              deploymentTarget: "16.0"
+              sources: [Sources]
+              settings:
+                base:
+                  PRODUCT_NAME: "سورسات سون ستور"
+                  PRODUCT_BUNDLE_IDENTIFIER: com.soonstore.sources
+                  MARKETING_VERSION: "1.0"
+                  CURRENT_PROJECT_VERSION: "1"
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
+                  CODE_SIGN_IDENTITY: ""
+                  CODE_SIGNING_REQUIRED: NO
+                  CODE_SIGNING_ALLOWED: NO
+          EOF
+
+          brew install xcodegen
+          xcodegen generate
+          
+          xcodebuild -project SoonStore.xcodeproj \
+            -scheme SoonStore \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+          mkdir -p Payload
+          cp -r "build/Build/Products/Release-iphoneos/سورسات سون ستور.app" Payload/
+          zip -r "SoonStoreSources.ipa" Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SoonStoreSources-IPA
+          path: SoonStoreSources.ipa
