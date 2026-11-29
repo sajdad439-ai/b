@@ -1,11 +1,12 @@
 import SwiftUI
+import AVKit
 
 @main
 struct SoonStoreApp: App {
     var body: some Scene {
         WindowGroup {
             MainTabView()
-                .preferredColorScheme(.dark) // إجبار الوضع الداكن فقط دائماً
+                .preferredColorScheme(.dark) // الوضع الداكن فقط دائماً
                 .environment(\.layoutDirection, .rightToLeft)
         }
     }
@@ -28,7 +29,6 @@ struct StoreApp: Identifiable, Codable {
     let downloadURL: String?
     let size: Int64?
     
-    // تصنيف تلقائي ذكي للتطبيقات حسب الاسم أو الوصف
     var autoCategory: String {
         let text = (name + " " + (localizedDescription ?? "")).lowercased()
         if text.contains("whatsapp") || text.contains("instagram") || text.contains("tiktok") || text.contains("youtube") || text.contains("snap") || text.contains("telegram") || text.contains("twitter") || text.contains("x ") {
@@ -56,12 +56,12 @@ struct RepoItem: Identifiable {
     let url: String
 }
 
-// MARK: - مدير جلب التطبيقات من السورسات
+// MARK: - مدير جلب التطبيقات
 @MainActor
 class StoreViewModel: ObservableObject {
     @Published var apps: [StoreApp] = []
     @Published var isLoading = true
-    @Published var statusText = "جاري جلب تطبيقات وسورسات سون ستور..."
+    @Published var statusText = "جاري جلب سورسات سون ستور..."
     
     let repos: [RepoItem] = [
         RepoItem(
@@ -87,7 +87,6 @@ class StoreViewModel: ObservableObject {
                 request.timeoutInterval = 15
                 let (data, _) = try await URLSession.shared.data(for: request)
                 let decoded = try JSONDecoder().decode(AltSourceResponse.self, from: data)
-                // أخذ التطبيقات التي تحتوي على رابط تحميل مباشر فقط
                 let validApps = decoded.apps.filter { $0.downloadURL != nil && !($0.downloadURL!.isEmpty) }
                 fetchedApps.append(contentsOf: validApps)
             } catch {
@@ -95,7 +94,6 @@ class StoreViewModel: ObservableObject {
             }
         }
         
-        // إزالة التكرار وترتيب التطبيقات
         var seen = Set<String>()
         self.apps = fetchedApps.filter { app in
             let key = app.name.lowercased()
@@ -105,7 +103,165 @@ class StoreViewModel: ObservableObject {
         }
         
         self.isLoading = false
-        self.statusText = "تم جلب سورسات وتطبيقات سون ستور (\(self.apps.count) تطبيق)"
+        self.statusText = "تم جلب سورسات سون ستور (\(self.apps.count) تطبيق)"
+    }
+}
+
+// MARK: - مشغل الفيديو المحلي من فيلزا (video.mp4)
+struct LocalVideoBoxView: View {
+    @State private var player: AVPlayer? = nil
+    @State private var hasVideo = false
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "play.rectangle.fill")
+                    .foregroundStyle(.blue)
+                Text("فيديو تعريفي / شرح المتجر")
+                    .font(.subheadline.bold())
+                Spacer()
+            }
+            
+            if hasVideo, let player = player {
+                VideoPlayer(player: player)
+                    .frame(height: 190)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+            } else {
+                // يظهر هذا المربع المرتب إذا لم يتم وضع ملف video.mp4 في فيلزا بعد
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(Color(UIColor.secondarySystemBackground))
+                        .frame(height: 150)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .stroke(Color.blue.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [6]))
+                        )
+                    
+                    VStack(spacing: 8) {
+                        Image(systemName: "film.stack")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.blue)
+                        Text("مساحة الفيديو التعريفي")
+                            .font(.subheadline.bold())
+                        Text("ضع ملف الفيديو باسم video.mp4 داخل مجلد التطبيق في Filza")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    }
+                }
+            }
+        }
+        .onAppear {
+            if player == nil {
+                if let videoURL = Bundle.main.url(forResource: "video", withExtension: "mp4") {
+                    self.player = AVPlayer(url: videoURL)
+                    self.hasVideo = true
+                }
+            }
+        }
+    }
+}
+
+// MARK: - بطاقة الحقوق والترحيب في بداية التطبيق
+struct HeaderCreditsCard: View {
+    @Environment(\.openURL) private var openURL
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // صف الصورة والعنوان
+            HStack(spacing: 14) {
+                // صورة الشعار من فيلزا (logo.png)
+                Group {
+                    if let logoPath = Bundle.main.path(forResource: "logo", ofType: "png"),
+                       let uiImage = UIImage(contentsOfFile: logoPath) {
+                        Image(uiImage: uiImage)
+                            .resizable()
+                            .scaledToFill()
+                    } else if let namedImage = UIImage(named: "logo.png") {
+                        Image(uiImage: namedImage)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Image(systemName: "shippingbox.fill")
+                            .font(.system(size: 34))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(LinearGradient(colors: [.blue, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    }
+                }
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 15))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 15)
+                        .stroke(Color.white.opacity(0.15), lineWidth: 1)
+                )
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("سورسات سون ستور")
+                        .font(.title3.bold())
+                    Text("مكتبة التطبيقات والسورسات الداخلية")
+                        .font(.caption)
+                        .foregroundStyle(.blue)
+                }
+                Spacer()
+            }
+            
+            // الكلام المحترم وتوضيح الهدف
+            Text("تنويه وتقدير: كل الاحترام والتقدير لصاحب المتجر وجميع المطورين القائمين على هذه المشاريع. هذا التطبيق لا يهدف بأي شكل إلى قطع رزق أحد أو الإضرار بجهودهم، وإنما هو مجرد واجهة تنظيمية تجمع السورسات العامة الداخلية لتسهيل الوصول إليها للمستخدمين.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineSpacing(4)
+                .padding(10)
+                .background(Color.white.opacity(0.04))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            
+            // أزرار الحقوق (قناة التليجرام والمطور)
+            HStack(spacing: 10) {
+                Button {
+                    if let url = URL(string: "https://t.me/xar_ipa") {
+                        openURL(url)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "paperplane.fill")
+                        Text("القناة: @xar_ipa")
+                    }
+                    .font(.caption.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background(Color.blue.opacity(0.18))
+                    .foregroundStyle(.blue)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                
+                Button {
+                    if let url = URL(string: "https://t.me/x_arw") {
+                        openURL(url)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "person.fill.checkmark")
+                        Text("المطور: @x_arw")
+                    }
+                    .font(.caption.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background(Color.purple.opacity(0.18))
+                    .foregroundStyle(.purple)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .background(Color(UIColor.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -120,7 +276,7 @@ struct MainTabView: View {
                     Label("التطبيقات", systemImage: "square.grid.2x2.fill")
                 }
             
-            SourcesAndNoteView(viewModel: viewModel)
+            SourcesView(viewModel: viewModel)
                 .tabItem {
                     Label("السورسات", systemImage: "link.circle.fill")
                 }
@@ -134,7 +290,7 @@ struct MainTabView: View {
     }
 }
 
-// MARK: - تبويب 1: التطبيقات والأقسام
+// MARK: - تبويب 1: التطبيقات + بطاقة الحقوق + مربع الفيديو + الأقسام
 struct AppsCatalogView: View {
     @ObservedObject var viewModel: StoreViewModel
     @State private var searchText = ""
@@ -155,202 +311,166 @@ struct AppsCatalogView: View {
     
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // شريط الأقسام الأفقي
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(categories, id: \.self) { category in
-                            Button {
-                                withAnimation(.snappy) {
-                                    selectedCategory = category
+            List {
+                // قسم البداية: الحقوق + مربع الفيديو + شريط الأقسام
+                Section {
+                    VStack(spacing: 14) {
+                        HeaderCreditsCard()
+                        
+                        LocalVideoBoxView()
+                        
+                        // شريط الأقسام الأفقي
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(categories, id: \.self) { category in
+                                    Button {
+                                        withAnimation(.snappy) {
+                                            selectedCategory = category
+                                        }
+                                    } label: {
+                                        Text(category)
+                                            .font(.subheadline.bold())
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 8)
+                                            .background(selectedCategory == category ? Color.blue : Color(UIColor.secondarySystemBackground))
+                                            .foregroundStyle(selectedCategory == category ? .white : .gray)
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                            } label: {
-                                Text(category)
-                                    .font(.subheadline.bold())
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 8)
-                                    .background(selectedCategory == category ? Color.blue : Color(UIColor.secondarySystemBackground))
-                                    .foregroundStyle(selectedCategory == category ? .white : .gray)
-                                    .clipShape(Capsule())
                             }
+                            .padding(.vertical, 4)
                         }
                     }
-                    .padding(.horizontal)
-                    .padding(.vertical, 10)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 }
-                .background(Color.black)
                 
-                if viewModel.isLoading {
-                    Spacer()
-                    ProgressView("جاري جلب التطبيقات من السورسات...")
-                        .tint(.blue)
-                    Spacer()
-                } else if filteredApps.isEmpty {
-                    Spacer()
-                    VStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.largeTitle)
-                            .foregroundStyle(.gray)
-                        Text("لا توجد تطبيقات مطابقة")
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                } else {
-                    List(filteredApps) { app in
-                        HStack(spacing: 12) {
-                            // أيقونة التطبيق من السورس
-                            AsyncImage(url: URL(string: app.iconURL ?? "")) { phase in
-                                if let image = phase.image {
-                                    image
-                                        .resizable()
-                                        .scaledToFill()
-                                } else {
-                                    Image(systemName: "app.fill")
-                                        .font(.title2)
-                                        .foregroundStyle(.blue)
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        .background(Color(UIColor.tertiarySystemBackground))
-                                }
-                            }
-                            .frame(width: 56, height: 56)
-                            .clipShape(RoundedRectangle(cornerRadius: 13))
-                            
-                            // اسم التطبيق وتفاصيله
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(app.name)
-                                    .font(.headline)
-                                    .lineLimit(1)
-                                
-                                HStack(spacing: 6) {
-                                    Text(app.autoCategory)
-                                        .font(.caption2.bold())
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.blue.opacity(0.2))
-                                        .foregroundStyle(.blue)
-                                        .clipShape(Capsule())
-                                    
-                                    if let ver = app.version, !ver.isEmpty {
-                                        Text("v\(ver)")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    
-                                    if !app.formattedSize.isEmpty {
-                                        Text("• \(app.formattedSize)")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                
-                                if let desc = app.localizedDescription, !desc.isEmpty {
-                                    Text(desc)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                            
+                // قائمة التطبيقات
+                Section(header: Text("التطبيقات المتوفرة (\(filteredApps.count))")) {
+                    if viewModel.isLoading {
+                        HStack {
                             Spacer()
-                            
-                            // زر التثبيت (يفتح رابط IPA في المتصفح للتنزيل المباشر)
-                            if let dlString = app.downloadURL, let dlURL = URL(string: dlString) {
-                                Button {
-                                    openURL(dlURL)
-                                } label: {
-                                    Text("تثبيت")
-                                        .font(.subheadline.bold())
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 7)
-                                        .background(Color.blue)
-                                        .foregroundStyle(.white)
-                                        .clipShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
+                            ProgressView("جاري جلب التطبيقات...")
+                                .tint(.blue)
+                                .padding()
+                            Spacer()
                         }
-                        .padding(.vertical, 4)
-                    }
-                    .listStyle(.plain)
-                    .refreshable {
-                        await viewModel.loadAllApps()
+                    } else if filteredApps.isEmpty {
+                        HStack {
+                            Spacer()
+                            Text("لا توجد تطبيقات في هذا القسم حالياً")
+                                .foregroundStyle(.secondary)
+                                .padding()
+                            Spacer()
+                        }
+                    } else {
+                        ForEach(filteredApps) { app in
+                            HStack(spacing: 12) {
+                                AsyncImage(url: URL(string: app.iconURL ?? "")) { phase in
+                                    if let image = phase.image {
+                                        image
+                                            .resizable()
+                                            .scaledToFill()
+                                    } else {
+                                        Image(systemName: "app.fill")
+                                            .font(.title2)
+                                            .foregroundStyle(.blue)
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                            .background(Color(UIColor.tertiarySystemBackground))
+                                    }
+                                }
+                                .frame(width: 56, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 13))
+                                
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(app.name)
+                                        .font(.headline)
+                                        .lineLimit(1)
+                                    
+                                    HStack(spacing: 6) {
+                                        Text(app.autoCategory)
+                                            .font(.caption2.bold())
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Color.blue.opacity(0.2))
+                                            .foregroundStyle(.blue)
+                                            .clipShape(Capsule())
+                                        
+                                        if let ver = app.version, !ver.isEmpty {
+                                            Text("v\(ver)")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        
+                                        if !app.formattedSize.isEmpty {
+                                            Text("• \(app.formattedSize)")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    
+                                    if let desc = app.localizedDescription, !desc.isEmpty {
+                                        Text(desc)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                
+                                Spacer()
+                                
+                                if let dlString = app.downloadURL, let dlURL = URL(string: dlString) {
+                                    Button {
+                                        openURL(dlURL)
+                                    } label: {
+                                        Text("تثبيت")
+                                            .font(.subheadline.bold())
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 7)
+                                            .background(Color.blue)
+                                            .foregroundStyle(.white)
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
                     }
                 }
             }
+            .listStyle(.plain)
             .navigationTitle("سورسات سون ستور")
             .searchable(text: $searchText, prompt: "ابحث عن تطبيق أو لعبة...")
+            .refreshable {
+                await viewModel.loadAllApps()
+            }
         }
     }
 }
 
-// MARK: - تبويب 2: السورسات والملاحظة
-struct SourcesAndNoteView: View {
+// MARK: - تبويب 2: السورسات للنسخ المباشر
+struct SourcesView: View {
     @ObservedObject var viewModel: StoreViewModel
     @State private var copiedURL: String? = nil
     
     var body: some View {
         NavigationStack {
             List {
-                // 1. بطاقة الحالة والصورة
                 Section {
-                    HStack(spacing: 14) {
-                        Group {
-                            if let uiImage = UIImage(named: "logo.png") {
-                                Image(uiImage: uiImage)
-                                    .resizable()
-                                    .scaledToFill()
-                            } else {
-                                Image(systemName: "checkmark.seal.fill")
-                                    .font(.system(size: 36))
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .background(LinearGradient(colors: [.blue, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            }
-                        }
-                        .frame(width: 60, height: 60)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                        
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(viewModel.statusText)
-                                .font(.subheadline.bold())
-                                .foregroundStyle(.green)
-                            Text("المتجر يعمل تلقائياً بالوضع الداكن")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                    HStack(spacing: 12) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.title2)
+                            .foregroundStyle(.green)
+                        Text(viewModel.statusText)
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.green)
                     }
                     .padding(.vertical, 4)
                 }
                 
-                // 2. ملاحظة iOSGods
-                Section(header: Text("ملاحظة مهمة")) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("اكو بعض سورسات اخرى مثل iosgods ماكدرت اسحبها لان من الاساس هوه مسوي اتصال API من موقع ورابطه بتطبيق ومتجره اذا ردت تطبيقات iosgods تكدر تضغط على كلام وينقلك موقعهم")
-                            .font(.subheadline)
-                            .lineSpacing(4)
-                        
-                        if let link = URL(string: "https://app.iosgods.com") {
-                            Link(destination: link) {
-                                HStack {
-                                    Image(systemName: "globe")
-                                    Text("اضغط هنا للانتقال إلى موقع iOSGods")
-                                        .fontWeight(.bold)
-                                    Spacer()
-                                    Image(systemName: "arrow.up.left")
-                                }
-                                .font(.subheadline)
-                                .padding(10)
-                                .background(Color.orange.opacity(0.15))
-                                .foregroundStyle(.orange)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 6)
-                }
-                
-                // 3. السورسات المتوفرة (سورس CyPwn و AppTesters فقط)
                 Section(header: Text("السورسات المتوفرة للنسخ (\(viewModel.repos.count))")) {
                     ForEach(viewModel.repos) { item in
                         VStack(alignment: .leading, spacing: 10) {
@@ -394,7 +514,7 @@ struct SourcesAndNoteView: View {
                     }
                 }
             }
-            .navigationTitle("السورسات والملاحظات")
+            .navigationTitle("السورسات")
         }
     }
 }
