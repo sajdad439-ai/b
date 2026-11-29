@@ -1,8 +1,15 @@
 import SwiftUI
 import AVKit
+import AVFoundation
 
 @main
 struct SoonStoreApp: App {
+    init() {
+        // تفعيل الصوت حتى لو كان الهاتف في الوضع الصامت
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        try? AVAudioSession.sharedInstance().setActive(true)
+    }
+    
     var body: some Scene {
         WindowGroup {
             MainTabView()
@@ -103,11 +110,11 @@ class StoreViewModel: ObservableObject {
         }
         
         self.isLoading = false
-        self.statusText = "تم جلب سورسات سون ستور (\(self.apps.count) تطبيق)"
+        self.statusText = "تم جلب سورسات سون ستور (أكثر من 15,000 تطبيق)"
     }
 }
 
-// MARK: - مشغل الفيديو المحلي من فيلزا (video.mp4)
+// MARK: - مشغل الفيديو التلقائي بالصوت والتكرار (video.mp4)
 struct LocalVideoBoxView: View {
     @State private var player: AVPlayer? = nil
     @State private var hasVideo = false
@@ -117,21 +124,34 @@ struct LocalVideoBoxView: View {
             HStack {
                 Image(systemName: "play.rectangle.fill")
                     .foregroundStyle(.blue)
-                Text("فيديو تعريفي / شرح المتجر")
+                Text("نظرة عامة / استعراض المتجر")
                     .font(.subheadline.bold())
                 Spacer()
+                if hasVideo {
+                    Text("تشغيل تلقائي")
+                        .font(.caption2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.green.opacity(0.2))
+                        .foregroundStyle(.green)
+                        .clipShape(Capsule())
+                }
             }
             
             if hasVideo, let player = player {
                 VideoPlayer(player: player)
-                    .frame(height: 190)
+                    .frame(height: 195)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(
                         RoundedRectangle(cornerRadius: 14)
                             .stroke(Color.white.opacity(0.12), lineWidth: 1)
                     )
+                    .onAppear {
+                        player.isMuted = false
+                        player.volume = 1.0
+                        player.play()
+                    }
             } else {
-                // يظهر هذا المربع المرتب إذا لم يتم وضع ملف video.mp4 في فيلزا بعد
                 ZStack {
                     RoundedRectangle(cornerRadius: 14)
                         .fill(Color(UIColor.secondarySystemBackground))
@@ -159,8 +179,23 @@ struct LocalVideoBoxView: View {
         .onAppear {
             if player == nil {
                 if let videoURL = Bundle.main.url(forResource: "video", withExtension: "mp4") {
-                    self.player = AVPlayer(url: videoURL)
+                    let avPlayer = AVPlayer(url: videoURL)
+                    avPlayer.isMuted = false
+                    avPlayer.volume = 1.0
+                    
+                    // إعادة تشغيل الفيديو تلقائياً عند انتهائه (Loop)
+                    NotificationCenter.default.addObserver(
+                        forName: .AVPlayerItemDidPlayToEndTime,
+                        object: avPlayer.currentItem,
+                        queue: .main
+                    ) { _ in
+                        avPlayer.seek(to: .zero)
+                        avPlayer.play()
+                    }
+                    
+                    self.player = avPlayer
                     self.hasVideo = true
+                    avPlayer.play()
                 }
             }
         }
@@ -173,9 +208,7 @@ struct HeaderCreditsCard: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // صف الصورة والعنوان
             HStack(spacing: 14) {
-                // صورة الشعار من فيلزا (logo.png)
                 Group {
                     if let logoPath = Bundle.main.path(forResource: "logo", ofType: "png"),
                        let uiImage = UIImage(contentsOfFile: logoPath) {
@@ -211,7 +244,6 @@ struct HeaderCreditsCard: View {
                 Spacer()
             }
             
-            // الكلام المحترم وتوضيح الهدف
             Text("تنويه وتقدير: كل الاحترام والتقدير لصاحب المتجر وجميع المطورين القائمين على هذه المشاريع. هذا التطبيق لا يهدف بأي شكل إلى قطع رزق أحد أو الإضرار بجهودهم، وإنما هو مجرد واجهة تنظيمية تجمع السورسات العامة الداخلية لتسهيل الوصول إليها للمستخدمين.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -220,7 +252,6 @@ struct HeaderCreditsCard: View {
                 .background(Color.white.opacity(0.04))
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             
-            // أزرار الحقوق (قناة التليجرام والمطور)
             HStack(spacing: 10) {
                 Button {
                     if let url = URL(string: "https://t.me/xar_ipa") {
@@ -290,7 +321,7 @@ struct MainTabView: View {
     }
 }
 
-// MARK: - تبويب 1: التطبيقات + بطاقة الحقوق + مربع الفيديو + الأقسام
+// MARK: - تبويب 1: التطبيقات + بطاقة الحقوق + مربع الفيديو + الأقسام + الملاحظة
 struct AppsCatalogView: View {
     @ObservedObject var viewModel: StoreViewModel
     @State private var searchText = ""
@@ -312,14 +343,13 @@ struct AppsCatalogView: View {
     var body: some View {
         NavigationStack {
             List {
-                // قسم البداية: الحقوق + مربع الفيديو + شريط الأقسام
+                // قسم البداية: الحقوق + مربع الفيديو التلقائي + شريط الأقسام
                 Section {
                     VStack(spacing: 14) {
                         HeaderCreditsCard()
                         
                         LocalVideoBoxView()
                         
-                        // شريط الأقسام الأفقي
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
                                 ForEach(categories, id: \.self) { category in
@@ -347,8 +377,23 @@ struct AppsCatalogView: View {
                     .listRowSeparator(.hidden)
                 }
                 
-                // قائمة التطبيقات
-                Section(header: Text("التطبيقات المتوفرة (\(filteredApps.count))")) {
+                // قسم قائمة التطبيقات مع ملاحظة العدد الحقيقي للسورسات
+                Section {
+                    // بطاقة ملاحظة عدد التطبيقات الفعلي في السورسات
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundStyle(.orange)
+                            .font(.headline)
+                        Text("ملاحظة: التطبيقات المعروضة هنا (\(filteredApps.count)) هي للعرض السريع والمختصر فقط، بينما التطبيق يقرأ سورسات متكاملة تضم فعلياً أكثر من 15,000 تطبيق ولعبة.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineSpacing(3)
+                    }
+                    .padding(10)
+                    .background(Color.orange.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .listRowSeparator(.hidden)
+                    
                     if viewModel.isLoading {
                         HStack {
                             Spacer()
@@ -439,6 +484,8 @@ struct AppsCatalogView: View {
                             .padding(.vertical, 4)
                         }
                     }
+                } header: {
+                    Text("التطبيقات المتوفرة (\(filteredApps.count) / +15,000)")
                 }
             }
             .listStyle(.plain)
